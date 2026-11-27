@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nextjs-audit</title>
+<style>
+  :root {
+    --bg: #0b0c0e; --panel: #131418; --panel2: #1a1c21; --line: #262930; --text: #e8e9ec;
+    --muted: #8b8f99; --accent: #e8e9ec;
+    --critical: #ff5d5d; --high: #ff9f43; --medium: #f5d547; --low: #6cb4ff;
+    --ok: #3ddc97; --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Inter", "Segoe UI", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; margin-bottom: 28px; }
+  .brand { font-family: var(--mono); color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 4px 0 6px; font-size: 26px; letter-spacing: -.02em; }
+  .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .score { position: relative; width: 96px; height: 96px; flex: none; }
+  .score svg { transform: rotate(-90deg); }
+  .score b { position: absolute; inset: 0 0 8px; display: grid; place-items: center; font-size: 28px; font-family: var(--mono); }
+  .score small { position: absolute; left: 0; bottom: 18px; width: 100%; text-align: center; color: var(--muted); font-size: 10px; letter-spacing: .1em; }
+  .counts { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+  .count { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 92px; }
+  .count b { display: block; font-size: 22px; font-family: var(--mono); }
+  .count span { color: var(--muted); font-size: 12px; text-transform: capitalize; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .summary { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; color: #c9ccd3; white-space: pre-wrap; margin-bottom: 22px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 2; }
+  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 12px; text-transform: capitalize; }
+  .chip.on { color: var(--text); border-color: #555a66; background: var(--panel2); }
+  .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  input[type=search] { margin-left: auto; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 10px; min-width: 200px; }
+  .issue { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--sev); border-radius: 10px; margin-bottom: 10px; }
+  .issue.done { opacity: .55; }
+  .head { display: flex; gap: 12px; align-items: center; padding: 14px 16px; cursor: pointer; }
+  .head .title { font-weight: 600; flex: 1; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+  .sev { color: var(--sev); border-color: color-mix(in srgb, var(--sev) 40%, transparent); }
+  .status { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--panel2); white-space: nowrap; }
+  .status.fixing { color: var(--medium); } .status.ready { color: var(--ok); } .status.failed { color: var(--critical); }
+  .status.accepted, .status.resolved { color: var(--ok); } .status.discarded { color: var(--muted); }
+  .body { display: none; padding: 0 16px 16px; border-top: 1px solid var(--line); }
+  .issue.open-body .body { display: block; }
+  .grid { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 14px 0; }
+  .grid dt { color: var(--muted); font-size: 12px; padding-top: 1px; }
+  .grid dd { margin: 0; white-space: pre-wrap; }
+  code, .files { font-family: var(--mono); font-size: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button { font: inherit; font-size: 13px; border-radius: 8px; padding: 7px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+  button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+  button.good { background: var(--ok); color: #04150d; border-color: var(--ok); font-weight: 600; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  pre { background: #08090b; border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; max-height: 460px; font: 12px/1.45 var(--mono); margin: 12px 0 0; white-space: pre; }
+  .add { color: var(--ok); } .del { color: var(--critical); } .hunk { color: var(--low); } .fh { color: var(--text); font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .verify-ok { color: var(--ok); } .verify-bad { color: var(--critical); }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; max-width: 90vw; white-space: pre-wrap; display: none; }
+  .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--medium); border-right-color: transparent; border-radius: 50%; animation: s 0.8s linear infinite; margin-right: 6px; vertical-align: -1px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  @media (max-width: 640px) {
+    .counts { margin-left: 0; width: 100%; } .count { flex: 1; min-width: 0; }
+    .head { flex-wrap: wrap; } .head .title { order: 9; flex-basis: 100%; }
+    .grid { grid-template-columns: 1fr; } .grid dt { margin-top: 6px; }
+    input[type=search] { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="score" title="100 minus weighted open issues (critical 15, high 7, medium 3, low 1)">
+      <svg width="96" height="96"><circle cx="48" cy="48" r="42" stroke="#262930" stroke-width="7" fill="none"/>
+        <circle id="ring" cx="48" cy="48" r="42" stroke="#3ddc97" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/></svg>
+      <b id="score">–</b><small>SCORE</small>
+    </div>
+    <div>
+      <div class="brand">nextjs-audit</div>
+      <h1 id="name">Loading…</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="counts" id="counts"></div>
+  </header>
+  <div class="summary" id="summary" hidden></div>
+  <div class="toolbar" id="toolbar"></div>
+  <div id="list"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = "__AUDIT_TOKEN__";
+const SEV = ["critical", "high", "medium", "low"];
+const WEIGHT = { critical: 15, high: 7, medium: 3, low: 1 };
+const DONE = ["accepted", "resolved", "discarded"];
+const filters = { sev: new Set(), cat: new Set(), hideDone: true, q: "" };
+const opened = new Set();
+const panels = {}; // id -> "log" | "diff"
+let state = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { ...opts, headers: { "x-audit-token": TOKEN } });
+  const type = r.headers.get("content-type") || "";
+  const body = type.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(body.error || body);
+  return body;
+};
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 6000); }
+
+function renderHeader() {
+  const p = state.project || {};
+  $("name").textContent = p.name || "Next.js project";
+  $("meta").textContent = [p.next && `next ${p.next}`, p.react && `react ${p.react}`, p.router && `${p.router} router`,
+    state.generatedAt && `audited ${new Date(state.generatedAt).toLocaleString()}`].filter(Boolean).join("  ·  ");
+  const live = state.issues.filter((i) => !DONE.includes(i.status));
+  const score = Math.max(0, 100 - live.reduce((s, i) => s + (WEIGHT[i.severity] || 0), 0));
+  $("score").textContent = score;
+  const ring = $("ring");
+  ring.style.strokeDashoffset = 264 - (264 * score) / 100;
+  ring.style.stroke = score >= 80 ? "var(--ok)" : score >= 50 ? "var(--medium)" : "var(--critical)";
+  $("counts").innerHTML = SEV.map((s) => `<div class="count"><b>${live.filter((i) => i.severity === s).length}</b>
+    <span><i class="dot" style="background:var(--${s})"></i>${s}</span></div>`).join("");
+  if (state.summary) { $("summary").hidden = false; $("summary").textContent = state.summary; }
+}
+
+function renderToolbar() {
+  const cats = [...new Set(state.issues.map((i) => i.category))].sort();
+  const chip = (group, v) => `<button class="chip ${filters[group].has(v) ? "on" : ""}" data-g="${group}" data-v="${esc(v)}">${esc(v)}</button>`;
+  $("toolbar").innerHTML = SEV.map((s) => chip("sev", s)).join("") + `<span class="sep"></span>` + cats.map((c) => chip("cat", c)).join("") +
+    `<span class="sep"></span><button class="chip ${filters.hideDone ? "on" : ""}" data-g="done">hide done</button>
+     <input type="search" id="q" placeholder="Search issues, files…" value="${esc(filters.q)}">`;
+  $("toolbar").querySelectorAll("button.chip").forEach((b) => b.onclick = () => {
+    if (b.dataset.g === "done") filters.hideDone = !filters.hideDone;
+    else { const set = filters[b.dataset.g]; set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); }
+    renderToolbar(); renderList();
+  });
+  $("q").oninput = (e) => { filters.q = e.target.value.toLowerCase(); renderList(); };
+}
+
+function visible(i) {
+  if (filters.sev.size && !filters.sev.has(i.severity)) return false;
+  if (filters.cat.size && !filters.cat.has(i.category)) return false;
+  if (filters.hideDone && DONE.includes(i.status)) return false;
+  if (filters.q) {
+    const hay = [i.title, i.description, i.category, ...(i.files || []).map((f) => f.path)].join(" ").toLowerCase();
+    if (!hay.includes(filters.q)) return false;
+  }
+  return true;
+}
+
+function actionsFor(i) {
+  const git = state.runtime?.git;
+  const b = (act, label, cls = "") => `<button class="${cls}" data-act="${act}" data-id="${i.id}" ${!git && act === "fix" ? "disabled" : ""}>${label}</button>`;
+  switch (i.status) {
+    case "fixing": return b("log", "View live log");
+    case "ready": return b("diff", "View diff") + b("accept", "Accept & merge", "good") + b("discard", "Discard") + b("log", "Log");
+    case "failed": return b("fix", "Retry fix", "primary") + b("log", "View log") + b("discard", "Dismiss");
+    case "accepted": case "resolved": return "";
+    case "discarded": return b("fix", "Fix anyway");
+    default: return b("fix", "Fix", "primary") + b("discard", "Ignore");
+  }
+}
+
+function fixInfo(i) {
+  const f = i.fix || {};
+  let html = "";
+  if (i.status === "fixing") html += `<div class="note"><span class="spin"></span>Agent is working on branch <code>${esc(f.branch)}</code>…</div>`;
+  if (f.stat) html += `<div class="note">${esc(f.stat)} on <code>${esc(f.branch)}</code></div>`;
+  if (f.verify) html += `<div class="note ${f.verify.ok ? "verify-ok" : "verify-bad"}">${f.verify.ok ? "✓" : "✗"} <code>${esc(f.verify.cmd)}</code> ${f.verify.ok ? "passed" : "failed — review before accepting"}</div>`;
+  if (f.error && i.status === "failed") html += `<div class="note verify-bad">${esc(f.error)}</div>`;
+  return html;
+}
+
+function colorDiff(text) {
+  if (!text.trim()) return '<span class="note">No diff.</span>';
+  return text.split("\n").map((l) => {
+    const e = esc(l);
+    if (l.startsWith("diff --git")) return `<span class="fh">${e}</span>`;
+    if (l.startsWith("@@")) return `<span class="hunk">${e}</span>`;
+    if (l.startsWith("+") && !l.startsWith("+++")) return `<span class="add">${e}</span>`;
+    if (l.startsWith("-") && !l.startsWith("---")) return `<span class="del">${e}</span>`;
+    return e;
+  }).join("\n");
+}
+
+function renderList() {
+  const items = state.issues.filter(visible);
+  if (!items.length) { $("list").innerHTML = `<div class="empty">${state.issues.length ? "No issues match the filters." : "No issues found. Nice."}</div>`; return; }
+  $("list").innerHTML = items.map((i) => `
+    <div class="issue ${opened.has(i.id) ? "open-body" : ""} ${DONE.includes(i.status) ? "done" : ""}" style="--sev:var(--${i.severity})" id="i-${i.id}">
+      <div class="head" data-toggle="${i.id}">
+        <span class="tag sev">${esc(i.severity)}</span>
+        <span class="title">${esc(i.title)}</span>
+        <span class="tag">${esc(i.category)}</span>
+        ${i.effort ? `<span class="tag">effort ${esc(i.effort)}</span>` : ""}
+        ${i.source === "react-doctor" ? `<span class="tag">react-doctor</span>` : ""}
+        <span class="status ${esc(i.status || "open")}">${i.status === "fixing" ? '<span class="spin"></span>' : ""}${esc(i.status || "open")}</span>
+      </div>
+      <div class="body">
+        <dl class="grid">
+          <dt>Where</dt><dd class="files">${(i.files || []).map((f) => esc(f.path + (f.line ? ":" + f.line : ""))).join("<br>")}</dd>
+          <dt>Problem</dt><dd>${esc(i.description)}</dd>
+          ${i.impact ? `<dt>Impact</dt><dd>${esc(i.impact)}</dd>` : ""}
+          ${i.suggestion ? `<dt>Fix</dt><dd>${esc(i.suggestion)}</dd>` : ""}
+        </dl>
+        ${fixInfo(i)}
+        <div class="actions">${actionsFor(i)}</div>
+        <div id="panel-${i.id}"></div>
+      </div>
+    </div>`).join("");
+
+  $("list").querySelectorAll("[data-toggle]").forEach((h) => h.onclick = () => {
+    const id = h.dataset.toggle; opened.has(id) ? opened.delete(id) : opened.add(id);
+    h.parentElement.classList.toggle("open-body");
+  });
+  $("list").querySelectorAll("button[data-act]").forEach((b) => b.onclick = () => act(b.dataset.act, b.dataset.id, b));
+  for (const id of Object.keys(panels)) loadPanel(id);
+}
+
+async function loadPanel(id) {
+  const el = $(`panel-${id}`); if (!el) return;
+  try {
+    const kind = panels[id];
+    const text = await api(`/api/issues/${id}/${kind}`);
+    const pre = el.querySelector("pre") || el.appendChild(document.createElement("pre"));
+    const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+    pre.innerHTML = kind === "diff" ? colorDiff(text) : esc(text || "(empty)");
+    if (kind === "log" && atBottom) pre.scrollTop = pre.scrollHeight;
+  } catch (e) { el.innerHTML = `<div class="note verify-bad">${esc(e.message)}</div>`; }
+}
+
+async function act(action, id, btn) {
+  if (action === "log" || action === "diff") {
+    panels[id] === action ? delete panels[id] : (panels[id] = action);
+    $(`panel-${id}`).innerHTML = ""; if (panels[id]) loadPanel(id); return;
+  }
+  if (action === "accept" && !confirm("Merge this fix into your current branch?")) return;
+  btn.disabled = true;
+  try {
+    await api(`/api/issues/${id}/${action}`, { method: "POST" });
+    if (action === "fix") { opened.add(id); panels[id] = "log"; }
+    if (action === "accept") toast("Merged into your current branch.");
+    await refresh();
+  } catch (e) { toast(e.message); btn.disabled = false; }
+}
+
+async function refresh() {
+  try {
+    state = await api("/api/state");
+    renderHeader();
+    if (!$("q")) renderToolbar();
+    renderList();
+  } catch (e) { toast("Can't reach the audit server: " + e.message); }
+}
+
+refresh();
+setInterval(() => { if (state?.issues.some((i) => i.status === "fixing")) refresh(); }, 2000);
+</script>
+</body>
+</html>

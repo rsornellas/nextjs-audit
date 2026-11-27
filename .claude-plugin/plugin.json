@@ -1,0 +1,20 @@
+{
+  "name": "nextjs-audit",
+  "version": "0.1.0",
+  "description": "Audit a Next.js app and fix each issue in one click from a local dashboard. Every fix runs in an isolated git worktree and shows the diff before you merge.",
+  "author": {
+    "name": "Raphael Ornellas"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/rsornellas/nextjs-audit",
+  "keywords": [
+    "nextjs",
+    "audit",
+    "code-review",
+    "server-actions",
+    "zod",
+    "seo",
+    "react-doctor"
+  ],
+  "homepage": "https://github.com/rsornellas/nextjs-audit"
+}

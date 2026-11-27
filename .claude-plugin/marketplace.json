@@ -1,0 +1,14 @@
+{
+  "name": "nextjs-audit",
+  "description": "Audit a Next.js app and fix each issue in one click from a local dashboard.",
+  "owner": {
+    "name": "Raphael Ornellas"
+  },
+  "plugins": [
+    {
+      "name": "nextjs-audit",
+      "source": "./",
+      "description": "Audit a Next.js app and fix each issue in one click from a local dashboard."
+    }
+  ]
+}
