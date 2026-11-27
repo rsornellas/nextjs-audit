@@ -18,6 +18,9 @@ The audit has two layers:
 
 Only analyze. Do not edit code during the audit: fixes happen through the dashboard.
 
+`${CLAUDE_SKILL_DIR}` below is the directory containing this `SKILL.md`. If your agent does not
+substitute it, use that directory's absolute path instead.
+
 ## Step 1 — Recon
 
 - Confirm it is Next.js: `next` in `package.json` and a `next.config.*`. If not, stop and say so.
@@ -29,7 +32,7 @@ Only analyze. Do not edit code during the audit: fixes happen through the dashbo
 ## Step 2 — Deterministic layer
 
 ```bash
-node <skill-dir>/scripts/run-react-doctor.mjs
+node ${CLAUDE_SKILL_DIR}/scripts/run-react-doctor.mjs
 ```
 
 It writes the raw output to `.audit/react-doctor.txt`. Read it and turn each diagnostic into an
@@ -67,7 +70,7 @@ Follow `references/issues-schema.md` exactly. Validate the JSON before moving on
 ## Step 5 — Start the dashboard
 
 ```bash
-node <skill-dir>/scripts/server.mjs
+node ${CLAUDE_SKILL_DIR}/scripts/server.mjs
 ```
 
 Run it in the background. The server prints a URL with an access token — give it to the user.

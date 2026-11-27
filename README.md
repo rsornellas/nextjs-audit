@@ -45,8 +45,11 @@ agent CLI — see below).
 In your Next.js project:
 
 ```
-/nextjs-audit
+/nextjs-audit                # installed with npx skills add
+/nextjs-audit:nextjs-audit   # installed as a Claude Code plugin
 ```
+
+Or just ask: "audit this Next.js app".
 
 The agent audits the project, writes `.audit/issues.json`, and starts the dashboard at
 `http://127.0.0.1:4567` (the exact URL, with an access token, is printed in the chat).
