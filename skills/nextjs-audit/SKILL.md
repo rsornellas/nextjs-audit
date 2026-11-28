@@ -35,9 +35,12 @@ substitute it, use that directory's absolute path instead.
 node ${CLAUDE_SKILL_DIR}/scripts/run-react-doctor.mjs
 ```
 
-It writes the raw output to `.audit/react-doctor.txt`. Read it and turn each diagnostic into an
-issue (`source: "react-doctor"`). If React Doctor fails (no network, broken project), note it in
-`summary` and continue with the contextual layer only.
+It writes `.audit/react-doctor.txt` (diagnostics grouped by rule: severity, count, title,
+fix hint, up to 15 file:line locations) and the full report in `.audit/react-doctor.json`.
+Read the `.txt`; open the `.json` only for a specific rule's remaining locations. Treat each diagnostic as a
+hypothesis: read the code, drop false positives, group repeats of the same rule into one issue,
+and turn the rest into issues (`source: "react-doctor"`). If the script exits non-zero
+(no network, broken project), note it in `summary` and continue with the contextual layer only.
 
 ## Step 3 — Contextual layer
 
@@ -64,8 +67,12 @@ Be honest: if a category is in good shape, don't invent issues to fill it.
 
 ## Step 4 — Write `.audit/issues.json`
 
-Follow `references/issues-schema.md` exactly. Validate the JSON before moving on:
-`node -e "JSON.parse(require('fs').readFileSync('.audit/issues.json','utf8'))"`.
+Follow `references/issues-schema.md` exactly. Validate before moving on, and fix every problem
+it reports:
+
+```bash
+node ${CLAUDE_SKILL_DIR}/scripts/validate-issues.mjs
+```
 
 ## Step 5 — Start the dashboard
 
@@ -80,13 +87,14 @@ In the dashboard, each "Fix":
 1. creates a worktree at `.audit/worktrees/<id>` on a branch `audit/<id>`;
 2. runs the agent (`claude -p` by default, `AUDIT_AGENT_CMD` overrides) with the issue's
    `fixPrompt` inside the worktree;
-3. runs verification (`AUDIT_VERIFY_CMD`, default `npx tsc --noEmit` when a tsconfig exists);
+3. runs verification (`AUDIT_VERIFY_CMD`, default `npx tsc --noEmit` when a tsconfig exists)
+   before and after the agent, so only errors the fix introduced count;
 4. commits and shows the diff;
 5. the user **Accepts** (merge into the current branch) or **Discards** (removes worktree and branch).
 
 ## Step 6 — Wrap up in chat
 
-End with: overall score, count per severity, the top 3 issues in one line each, and the
+End with: the score (100 minus 15 per critical, 7 per high, 3 per medium, 1 per low; floor 0, the same number the dashboard shows), count per severity, the top 3 issues in one line each, and the
 dashboard URL. Don't repeat the full list — it's in the dashboard.
 
 ## Re-auditing

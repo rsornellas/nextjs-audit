@@ -7,7 +7,10 @@ and opens a local dashboard where every issue has a **Fix** button. Each fix run
 coding agent in an isolated git worktree, type-checks the result, and shows you the diff.
 You accept or discard it. Nothing touches your branch until you say so.
 
-![nextjs-audit dashboard](docs/dashboard.png)
+![Click Fix, review the diff, accept](docs/demo.gif)
+
+<sub>Recorded on [`examples/demo-app`](examples/demo-app), a small app with planted issues.
+Full walkthrough with screenshots: **[docs/guide.md](docs/guide.md)**.</sub>
 
 ## Why
 
@@ -58,12 +61,16 @@ For each issue you can:
 
 | Action | What happens |
 |---|---|
-| **Fix** | Creates `.audit/worktrees/<id>` on branch `audit/<id>`, runs the agent with a focused prompt, runs `tsc`, commits |
+| **Fix** | Creates `.audit/worktrees/<id>` on branch `audit/<id>`, runs the agent with a focused prompt, runs `tsc` before and after (only new errors count), commits |
 | **View diff** | Shows exactly what changed |
 | **Accept & merge** | Merges the fix into your current branch (`--no-ff`, easy to revert) |
 | **Discard** | Removes the worktree and the branch |
 
 Fixes run in parallel. Your working tree is never edited directly.
+
+Tested end to end (audit, real `claude -p` fixes, accept, discard) on production Next.js 16
+App Router apps, including one that already had type errors, plus the demo app and a monorepo
+layout (`apps/web`).
 
 ## What it checks
 
@@ -90,6 +97,7 @@ PRs that add well-evidenced rules are welcome.
 | `AUDIT_AGENT_CMD` | `claude -p --permission-mode acceptEdits` | Agent used by **Fix**. Receives the prompt on stdin, runs inside the worktree |
 | `AUDIT_VERIFY_CMD` | `npx tsc --noEmit` if `tsconfig.json` exists | Check run after each fix. `""` disables it |
 | `AUDIT_TIMEOUT_MS` | `900000` | Max time per fix |
+| `AUDIT_RD_TIMEOUT_MS` | `600000` | Max time for React Doctor |
 
 Using another agent? Point `AUDIT_AGENT_CMD` at any CLI that reads a prompt from stdin and
 edits files in the current directory.
@@ -109,7 +117,8 @@ edits files in the current directory.
   ├─ react-doctor     deterministic React diagnostics
   ├─ agent review     checklist → evidence-backed issues with a fixPrompt each
   ├─ .audit/issues.json
-  └─ dashboard ── Fix ──► git worktree ─► agent ─► tsc ─► commit ─► diff ─► accept | discard
+  ├─ validate         scripts/validate-issues.mjs checks the schema
+  └─ dashboard ── Fix ──► git worktree ─► next typegen ─► agent ─► tsc (vs. baseline) ─► commit ─► diff ─► accept | discard
 ```
 
 ## License

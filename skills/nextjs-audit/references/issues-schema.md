@@ -12,7 +12,7 @@
     "packageManager": "pnpm"
   },
   "generatedAt": "2026-11-27T20:00:00.000Z",
-  "summary": "Two to four short paragraphs: overall state, biggest risks, what's good.",
+  "summary": "Two to four short paragraphs: overall state, biggest risks, what's good. No score: the dashboard computes it.",
   "issues": [
     {
       "id": "actions-no-auth-app-posts-actions-ts",
@@ -45,7 +45,9 @@
 - `id`: stable across audits, `[a-z0-9-]` only, up to 80 characters. It becomes a branch name.
 - `files`: at least one entry; `line` is optional.
 - Array order: by severity, then by impact.
-- After creation the server owns `status` and adds a `fix` object. Preserve both when re-auditing.
+- After creation the server owns `status` and adds a `fix` object
+  (`branch`, `base`, `commit`, `stat`, `summary`, `error`, and `verify`:
+  `{ cmd, ok, preexisting, newErrors, output }`). Preserve both when re-auditing.
 
 ## Writing the `fixPrompt`
 

@@ -170,7 +170,7 @@ function fixInfo(i) {
   let html = "";
   if (i.status === "fixing") html += `<div class="note"><span class="spin"></span>Agent is working on branch <code>${esc(f.branch)}</code>…</div>`;
   if (f.stat) html += `<div class="note">${esc(f.stat)} on <code>${esc(f.branch)}</code></div>`;
-  if (f.verify) html += `<div class="note ${f.verify.ok ? "verify-ok" : "verify-bad"}">${f.verify.ok ? "✓" : "✗"} <code>${esc(f.verify.cmd)}</code> ${f.verify.ok ? "passed" : "failed — review before accepting"}</div>`;
+  if (f.verify) html += `<div class="note ${f.verify.ok ? "verify-ok" : "verify-bad"}">${f.verify.ok ? "✓" : "✗"} <code>${esc(f.verify.cmd)}</code> ${f.verify.ok ? (f.verify.preexisting ? "no new errors (the project already had some)" : "passed") : `failed — ${(f.verify.newErrors || []).length || "some"} new error(s), review before accepting`}</div>`;
   if (f.error && i.status === "failed") html += `<div class="note verify-bad">${esc(f.error)}</div>`;
   return html;
 }

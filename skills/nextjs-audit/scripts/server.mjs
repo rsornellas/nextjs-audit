@@ -17,7 +17,7 @@ import { randomBytes } from "node:crypto";
 import {
   appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,14 +38,18 @@ function git(args, cwd = ROOT) {
 }
 const tryGit = (args, cwd) => { try { return git(args, cwd); } catch { return null; } };
 
+// APP is the Next.js project (where the audit ran). ROOT is its git repo, which can be a parent
+// folder in a monorepo. SUB is APP relative to ROOT ("" when they are the same).
+const APP = process.cwd();
 let ROOT;
 try {
-  ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+  ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 } catch {
-  ROOT = process.cwd();
+  ROOT = APP;
 }
+const SUB = relative(ROOT, APP);
 const IS_GIT = tryGit(["rev-parse", "--is-inside-work-tree"], ROOT)?.trim() === "true";
-const AUDIT_DIR = join(ROOT, ".audit");
+const AUDIT_DIR = join(APP, ".audit");
 const ISSUES = join(AUDIT_DIR, "issues.json");
 const LOGS = join(AUDIT_DIR, "logs");
 const WORKTREES = join(AUDIT_DIR, "worktrees");
@@ -63,7 +67,7 @@ if (IS_GIT) {
   const exclude = join(common, "info", "exclude");
   mkdirSync(dirname(exclude), { recursive: true });
   const cur = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-  const missing = [".audit/", "/node_modules"].filter((l) => !cur.split("\n").includes(l));
+  const missing = [".audit/", "node_modules"].filter((l) => !cur.split("\n").includes(l));
   if (missing.length) appendFileSync(exclude, `${cur.endsWith("\n") || !cur ? "" : "\n"}${missing.join("\n")}\n`);
 }
 
@@ -117,6 +121,22 @@ function cleanup(id) {
   tryGit(["branch", "-D", `audit/${id}`]);
 }
 
+// Error lines from a verify run, with positions stripped so a fix that shifts lines
+// doesn't turn a pre-existing error into a "new" one.
+const errorLines = (out) => new Set(
+  out.split("\n").filter((l) => /\berror\b/i.test(l))
+    .map((l) => l.replace(/\(\d+,\d+\)|:\d+:\d+/g, "").trim()),
+);
+
+// Gitignored files that type-checking needs (next-env.d.ts, .next/types) don't exist in a
+// fresh worktree. `next typegen` (Next 15.5+) recreates them; failure is not fatal.
+async function prepareWorktree(id, wt) {
+  if (!existsSync(join(wt, "node_modules", "next")) || !existsSync(join(wt, "tsconfig.json"))) return;
+  log(id, "\n$ npx --no-install next typegen\n");
+  const r = await run("npx --no-install next typegen", { cwd: wt, timeout: 120000 });
+  log(id, r.code === 0 ? "[typegen ok]\n" : `[typegen skipped: exit ${r.code}]\n`);
+}
+
 function buildPrompt(issue) {
   const files = (issue.files || []).map((f) => `- ${f.path}${f.line ? `:${f.line}` : ""}`).join("\n");
   return [
@@ -153,23 +173,38 @@ async function fix(id) {
     try {
       log(id, `$ git worktree add -b ${branch} ${wt} ${base.slice(0, 8)}\n`);
       git(["worktree", "add", "-b", branch, wt, base]);
-      const nm = join(ROOT, "node_modules");
-      if (existsSync(nm) && !existsSync(join(wt, "node_modules"))) symlinkSync(nm, join(wt, "node_modules"), "dir");
+      // Reuse installed dependencies: the app's node_modules and, in a monorepo, the root's.
+      const appWt = join(wt, SUB);
+      for (const [from, to] of [[join(ROOT, "node_modules"), join(wt, "node_modules")], [join(APP, "node_modules"), join(appWt, "node_modules")]]) {
+        if (existsSync(from) && !existsSync(to)) symlinkSync(from, to, "dir");
+      }
+      await prepareWorktree(id, appWt);
+
+      // Baseline: run verify on the untouched worktree so pre-existing errors aren't blamed on the fix.
+      const verifyCmd = process.env.AUDIT_VERIFY_CMD ?? (existsSync(join(appWt, "tsconfig.json")) ? "npx tsc --noEmit" : "");
+      let before = null;
+      if (verifyCmd) {
+        log(id, `\n$ ${verifyCmd}  (baseline, before the fix)\n`);
+        before = await run(verifyCmd, { cwd: appWt, timeout: TIMEOUT_MS });
+        log(id, before.code === 0 ? "[baseline passed]\n" : `[baseline has ${errorLines(before.out).size} error line(s); only new ones count]\n`);
+      }
 
       log(id, `\n$ ${AGENT_CMD}  (prompt on stdin)\n\n`);
-      const agent = await run(AGENT_CMD, { cwd: wt, input: buildPrompt(issue), timeout: TIMEOUT_MS, onData: (s) => log(id, s) });
+      const agent = await run(AGENT_CMD, { cwd: appWt, input: buildPrompt(issue), timeout: TIMEOUT_MS, onData: (s) => log(id, s) });
       if (agent.code !== 0) throw new Error(`Agent exited with code ${agent.code}. See the log.`);
 
       const changed = git(["status", "--porcelain"], wt).trim();
       if (!changed) throw new Error("The agent finished without changing any file.");
 
       let verify = null;
-      const verifyCmd = process.env.AUDIT_VERIFY_CMD ?? (existsSync(join(wt, "tsconfig.json")) ? "npx tsc --noEmit" : "");
       if (verifyCmd) {
         log(id, `\n\n$ ${verifyCmd}\n`);
-        const v = await run(verifyCmd, { cwd: wt, timeout: TIMEOUT_MS, onData: (s) => log(id, s) });
-        verify = { cmd: verifyCmd, ok: v.code === 0, output: v.out.slice(-8000) };
-        log(id, `\n[verify ${verify.ok ? "passed" : "FAILED"}]\n`);
+        const v = await run(verifyCmd, { cwd: appWt, timeout: TIMEOUT_MS, onData: (s) => log(id, s) });
+        const known = before && before.code !== 0 ? errorLines(before.out) : new Set();
+        const added = v.code === 0 ? [] : [...errorLines(v.out)].filter((l) => !known.has(l));
+        const preexisting = v.code !== 0 && known.size > 0 && added.length === 0;
+        verify = { cmd: verifyCmd, ok: v.code === 0 || preexisting, preexisting, newErrors: added.slice(0, 50), output: v.out.slice(-8000) };
+        log(id, `\n[verify ${v.code === 0 ? "passed" : preexisting ? "passed (only pre-existing errors)" : `FAILED: ${added.length} new error line(s)`}]\n`);
       }
 
       git(["add", "-A"], wt);
